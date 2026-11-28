@@ -343,9 +343,18 @@ export async function setMealSkipShoppingAction(
   skip: boolean,
 ): Promise<ActionResult> {
   const supabase = supabaseAdmin();
+  // Un-skipping also clears shopped_at: if the meal had been stamped
+  // as "already shopped for" (e.g. from a previous Finish Shopping),
+  // syncShoppingList would otherwise still skip it and the ingredients
+  // would never re-appear. User's intent in toggling back is clearly
+  // "I want this meal's ingredients on the list again".
+  const patch: { skip_shopping: boolean; shopped_at?: string | null } = {
+    skip_shopping: skip,
+  };
+  if (!skip) patch.shopped_at = null;
   const { error: updErr } = await supabase
     .from("meal_plan")
-    .update({ skip_shopping: skip })
+    .update(patch)
     .eq("id", mealPlanId);
   if (updErr) return { ok: false, error: updErr.message };
 

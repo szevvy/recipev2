@@ -125,7 +125,7 @@ export function ListSection({
   });
 
   return (
-    <section className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] shadow-sm">
+    <section className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] shadow-sm w-full max-w-xl">
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}

@@ -337,16 +337,20 @@ export function DayCard({
 
         {mealLocal ? (
           mealLocal.recipes?.image_url ? (
-            <>
-              <div className="font-medium text-[var(--foreground)] truncate">
-                {mealLocal.recipes?.name ?? "(deleted recipe)"}
+            <Link
+              href={`/recipes/${mealLocal.recipes.id}`}
+              className="group flex-1 -mx-2 -mb-2 min-h-[7rem] max-h-56 rounded-xl overflow-hidden relative bg-cover bg-center transition-transform hover:scale-[1.01]"
+              style={{ backgroundImage: `url(${mealLocal.recipes.image_url})` }}
+            >
+              <div className="absolute inset-x-2 bottom-2 flex justify-start">
+                {/* Small translucent plate behind just the name text so
+                    it reads cleanly over any image, without a full-card
+                    gradient wash. */}
+                <span className="inline-block max-w-full rounded-md bg-black/55 backdrop-blur-sm px-2 py-0.5 text-sm font-medium text-white truncate">
+                  {mealLocal.recipes?.name ?? "(deleted recipe)"}
+                </span>
               </div>
-              <Link
-                href={`/recipes/${mealLocal.recipes.id}`}
-                className="group flex-1 -mx-2 -mb-2 min-h-[7rem] max-h-56 rounded-xl overflow-hidden relative bg-cover bg-center transition-transform hover:scale-[1.01]"
-                style={{ backgroundImage: `url(${mealLocal.recipes.image_url})` }}
-              />
-            </>
+            </Link>
           ) : isCustom ? (
             <button
               onClick={() => setEditingCustom(true)}

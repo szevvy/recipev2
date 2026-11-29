@@ -281,17 +281,17 @@ export function DayCard({
             : "border-[var(--border)] bg-[var(--surface)]")
         }
       >
-        <div className="flex items-baseline justify-between">
-          <div>
-            <div className="font-serif text-lg text-[var(--foreground)] leading-none">
+        <div className="flex items-baseline justify-between gap-2">
+          <div className="flex items-baseline gap-2 min-w-0">
+            <span className="font-serif text-lg text-[var(--foreground)] leading-none">
               {format(date, "EEEE")}
-            </div>
-            <div className="text-xs text-[var(--muted)] mt-0.5">
+            </span>
+            <span className="text-xs text-[var(--muted)] truncate">
               {format(date, "d MMM")}
               {today && (
                 <span className="ml-1 text-[var(--accent)] font-medium">· Today</span>
               )}
-            </div>
+            </span>
           </div>
           <div className="flex items-center gap-1">
             {mealLocal?.skip_shopping && (

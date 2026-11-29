@@ -5,6 +5,7 @@ import { useEffect, useState, useTransition } from "react";
 import {
   ChefHat,
   ChevronDown,
+  Pencil,
   PencilLine,
   Plus,
   ShoppingCart,
@@ -308,7 +309,7 @@ export function DayCard({
                 title="Edit meal"
                 className="p-1 rounded-full text-[var(--muted)] hover:text-[var(--accent)] hover:bg-[var(--accent-soft)] transition-colors"
               >
-                <PencilLine size={14} />
+                <Pencil size={14} />
               </button>
             )}
           </div>

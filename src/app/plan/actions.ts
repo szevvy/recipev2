@@ -398,6 +398,130 @@ export async function setMealSkipShoppingAction(
   return { ok: true };
 }
 
+// --- Rotation-list actions -------------------------------------------------
+
+export async function setListModeAction(
+  listName: string,
+  mode: "standing" | "rotation",
+): Promise<ActionResult> {
+  const trimmed = listName.trim();
+  if (!trimmed) return { ok: false, error: "List name required" };
+  if (mode !== "standing" && mode !== "rotation") {
+    return { ok: false, error: "Invalid mode" };
+  }
+  const { error } = await supabaseAdmin()
+    .from("ingredient_list_metadata")
+    .upsert(
+      {
+        list_name: trimmed,
+        mode,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "list_name" },
+    );
+  if (error) return { ok: false, error: error.message };
+  return { ok: true };
+}
+
+// Toggle whether an ingredient is picked for a given week on a rotation
+// list. Picking creates a pick row and ensures a staple shopping_items
+// row exists at state='not_checked' so it appears on the shopping list.
+// Un-picking removes the pick row and deletes the shopping_items row
+// IF no other picks reference the ingredient AND the state is still
+// 'not_checked' or 'to_buy' (user hasn't interacted with it in the
+// shopping list yet — if they have, we preserve their decision).
+export async function setListPickAction(
+  listName: string,
+  ingredientId: string,
+  weekStartIso: string,
+  picked: boolean,
+): Promise<ActionResult> {
+  const trimmed = listName.trim();
+  if (!trimmed) return { ok: false, error: "List name required" };
+  if (!ingredientId) return { ok: false, error: "Ingredient required" };
+  if (!isValidISODate(weekStartIso)) {
+    return { ok: false, error: "Invalid week start" };
+  }
+  const supabase = supabaseAdmin();
+
+  if (picked) {
+    const { error: insertErr } = await supabase
+      .from("ingredient_list_weekly_picks")
+      .upsert(
+        {
+          list_name: trimmed,
+          ingredient_id: ingredientId,
+          week_start: weekStartIso,
+        },
+        { onConflict: "list_name,ingredient_id,week_start" },
+      );
+    if (insertErr) return { ok: false, error: insertErr.message };
+
+    // Ensure a staple shopping_items row exists for this ingredient.
+    // Same merge pattern as setStapleStateAction: find any existing
+    // row (meal/manual/staple) for this ingredient with no unit_key
+    // and land on it.
+    const { data: existing } = await supabase
+      .from("shopping_items")
+      .select("id, state")
+      .eq("ingredient_id", ingredientId)
+      .is("unit_key", null)
+      .maybeSingle();
+    if (!existing) {
+      const { error: itemErr } = await supabase
+        .from("shopping_items")
+        .insert({
+          ingredient_id: ingredientId,
+          source: "staple",
+          state: "not_checked",
+        });
+      if (itemErr) return { ok: false, error: itemErr.message };
+    }
+    return { ok: true };
+  }
+
+  // Un-pick path.
+  const { error: delErr } = await supabase
+    .from("ingredient_list_weekly_picks")
+    .delete()
+    .eq("list_name", trimmed)
+    .eq("ingredient_id", ingredientId)
+    .eq("week_start", weekStartIso);
+  if (delErr) return { ok: false, error: delErr.message };
+
+  // If no other active picks remain for this ingredient (current week
+  // or future), remove the auto-created staple row. Only when the row
+  // is still in 'not_checked' or 'to_buy' — anything else means the
+  // user has acted on it manually and we don't second-guess that.
+  const today = new Date().toISOString().slice(0, 10);
+  const { data: otherPicks } = await supabase
+    .from("ingredient_list_weekly_picks")
+    .select("list_name")
+    .eq("ingredient_id", ingredientId)
+    .gte("week_start", today)
+    .limit(1);
+  if (otherPicks && otherPicks.length > 0) return { ok: true };
+
+  const { data: existing } = await supabase
+    .from("shopping_items")
+    .select("id, state, source")
+    .eq("ingredient_id", ingredientId)
+    .is("unit_key", null)
+    .maybeSingle();
+  if (
+    existing &&
+    existing.source === "staple" &&
+    (existing.state === "not_checked" || existing.state === "to_buy")
+  ) {
+    const { error: itemDelErr } = await supabase
+      .from("shopping_items")
+      .delete()
+      .eq("id", existing.id);
+    if (itemDelErr) return { ok: false, error: itemDelErr.message };
+  }
+  return { ok: true };
+}
+
 export async function clearMealAction(
   date: string,
   removeIngredients?: boolean,

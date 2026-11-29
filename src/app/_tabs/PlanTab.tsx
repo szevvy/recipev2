@@ -26,6 +26,8 @@ export function PlanTab({ data }: { data: BootstrapData }) {
   const shoppingItems = data.shoppingItems as ShoppingItemWithIngredient[];
   const categoryMeta = data.categoryMeta;
   const latestPurchases = data.latestPurchases;
+  const listMetadata = data.listMetadata;
+  const listPicks = data.listPicks;
   const todayWeekStart = useMemo(
     () => startOfWeek(new Date(), { weekStartsOn }),
     [weekStartsOn],
@@ -183,14 +185,28 @@ export function PlanTab({ data }: { data: BootstrapData }) {
         </div>
       )}
 
-      {listSections.map((list) => (
-        <ListSection
-          key={list.name}
-          listName={list.name}
-          members={list.members}
-          categoryMeta={categoryMeta}
-        />
-      ))}
+      {listSections.map((list) => {
+        const mode =
+          listMetadata.find((m) => m.list_name === list.name)?.mode ?? "standing";
+        const picksForList =
+          mode === "rotation"
+            ? listPicks.filter(
+                (p) =>
+                  p.list_name === list.name && p.week_start === weekStartIso,
+              )
+            : [];
+        return (
+          <ListSection
+            key={list.name}
+            listName={list.name}
+            members={list.members}
+            categoryMeta={categoryMeta}
+            mode={mode}
+            weekStartIso={weekStartIso}
+            pickedIngredientIds={picksForList.map((p) => p.ingredient_id)}
+          />
+        );
+      })}
     </div>
   );
 }

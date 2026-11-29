@@ -5,6 +5,8 @@ import type {
   AppSettings,
   CategoryMetaRow,
   Ingredient,
+  IngredientListMetadata,
+  IngredientListWeeklyPick,
   IngredientPrice,
   MealPlanWithRecipe,
   Recipe,
@@ -25,6 +27,11 @@ export type BootstrapData = {
   categoryMeta: CategoryMetaRow[];
   latestPurchases: Array<{ ingredient_id: string; purchased_at: string }>;
   prices: IngredientPrice[];
+  listMetadata: IngredientListMetadata[];
+  // Rotation-list picks for the current household week and future weeks.
+  // Past weeks sit in the DB as history but aren't preloaded — the list
+  // card fetches them on demand when the user navigates back.
+  listPicks: IngredientListWeeklyPick[];
 };
 
 async function fetchBootstrap(): Promise<BootstrapData> {

@@ -56,6 +56,29 @@ export type IngredientListMembership = {
   created_at: string;
 };
 
+// Per-list configuration. Default 'standing' (current behaviour: every
+// member is reviewable every trip). 'rotation' flips the list into a
+// weekly-picks model — the user ticks which members are in play each
+// week, unticked members are greyed out.
+export type ListMode = "standing" | "rotation";
+
+export type IngredientListMetadata = {
+  list_name: string;
+  mode: ListMode;
+  updated_at: string;
+};
+
+// A single rotation-list pick: "this list wants this ingredient the
+// week starting on week_start". State lives on shopping_items (the
+// normal place) — this row just records that the ingredient was in
+// play for that week.
+export type IngredientListWeeklyPick = {
+  list_name: string;
+  ingredient_id: string;
+  week_start: string;
+  created_at: string;
+};
+
 export type Recipe = {
   id: string;
   name: string;

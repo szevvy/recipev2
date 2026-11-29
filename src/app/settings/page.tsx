@@ -1,8 +1,13 @@
 import { AppHeader } from "@/components/AppHeader";
 import { getSettings } from "@/lib/settings";
 import { supabaseAdmin } from "@/lib/supabase";
-import type { CategoryMetaRow, Ingredient } from "@/lib/types";
+import type {
+  CategoryMetaRow,
+  Ingredient,
+  IngredientListMetadata,
+} from "@/lib/types";
 import { CategoryManager, type CategoryRow } from "./CategoryManager";
+import { ListModeManager, type ListModeRow } from "./ListModeManager";
 import { PostcodeInput } from "./PostcodeInput";
 import { RefreshPricesButton } from "./RefreshPricesButton";
 import { WeekStartPicker } from "./WeekStartPicker";
@@ -13,7 +18,13 @@ export default async function SettingsPage() {
   const settings = await getSettings();
 
   const supabase = supabaseAdmin();
-  const [ingredientsResp, metaResp, latestPriceResp] = await Promise.all([
+  const [
+    ingredientsResp,
+    metaResp,
+    latestPriceResp,
+    listMembershipsResp,
+    listMetadataResp,
+  ] = await Promise.all([
     supabase.from("ingredients").select("group_name"),
     supabase.from("category_meta").select("*"),
     supabase
@@ -22,6 +33,8 @@ export default async function SettingsPage() {
       .order("fetched_at", { ascending: false })
       .limit(1)
       .maybeSingle(),
+    supabase.from("ingredient_list_memberships").select("list_name"),
+    supabase.from("ingredient_list_metadata").select("*"),
   ]);
   const lastRefreshedAt =
     (latestPriceResp.data as { fetched_at: string | null } | null)?.fetched_at ??
@@ -53,6 +66,25 @@ export default async function SettingsPage() {
     if (sa !== sb) return sa - sb;
     return a.name.localeCompare(b.name);
   });
+
+  const listNameSet = new Set<string>();
+  for (const row of (listMembershipsResp.data ?? []) as Array<{ list_name: string }>) {
+    if (row.list_name && row.list_name.trim()) listNameSet.add(row.list_name.trim());
+  }
+  const listModeByName = new Map<string, IngredientListMetadata>();
+  for (const m of (listMetadataResp.data ?? []) as IngredientListMetadata[]) {
+    listModeByName.set(m.list_name, m);
+  }
+  const listRows: ListModeRow[] = Array.from(listNameSet)
+    .map((name) => ({
+      name,
+      mode: listModeByName.get(name)?.mode ?? ("standing" as const),
+    }))
+    .sort((a, b) => {
+      if (a.name === "Staples") return -1;
+      if (b.name === "Staples") return 1;
+      return a.name.localeCompare(b.name);
+    });
 
   return (
     <main className="min-h-screen p-6 max-w-6xl mx-auto space-y-6">
@@ -116,6 +148,28 @@ export default async function SettingsPage() {
             </p>
           ) : (
             <CategoryManager categories={categories} />
+          )}
+        </section>
+
+        <section className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] shadow-sm p-5 space-y-3">
+          <div>
+            <h2 className="font-serif text-xl text-[var(--foreground)]">Lists</h2>
+            <p className="text-xs text-[var(--muted)] mt-0.5">
+              <strong>Standing</strong>: every member is up for review each
+              shop (default). <strong>Rotation</strong>: each week on the
+              Plan tab you tick which members you want this week; unticked
+              ones sit greyed and don&apos;t touch the shopping list. Pick
+              rotation for things like &ldquo;kid&apos;s breakfasts&rdquo;
+              where you cycle through options week-to-week.
+            </p>
+          </div>
+          {listRows.length === 0 ? (
+            <p className="text-sm text-[var(--muted)] italic">
+              No lists yet — star an ingredient into a list from the
+              Ingredients tab to see it here.
+            </p>
+          ) : (
+            <ListModeManager rows={listRows} />
           )}
         </section>
       </div>

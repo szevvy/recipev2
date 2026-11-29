@@ -3,8 +3,11 @@ import type {
   CategoryMetaRow,
   Ingredient,
   IngredientListMembership,
+  IngredientListMetadata,
+  IngredientListWeeklyPick,
   IngredientPrice,
   IngredientRetailerCode,
+  ListMode,
   MealPlanCustomIngredient,
   MealPlanEntry,
   PurchaseHistoryRow,
@@ -81,6 +84,29 @@ export type Database = {
           list_name: string;
         };
         Update: { list_name?: string };
+        Relationships: [];
+      };
+      ingredient_list_metadata: {
+        Row: IngredientListMetadata;
+        Insert: {
+          list_name: string;
+          mode?: ListMode;
+          updated_at?: string;
+        };
+        Update: {
+          mode?: ListMode;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      ingredient_list_weekly_picks: {
+        Row: IngredientListWeeklyPick;
+        Insert: {
+          list_name: string;
+          ingredient_id: string;
+          week_start: string;
+        };
+        Update: Record<string, never>;
         Relationships: [];
       };
       ingredient_retailer_codes: {

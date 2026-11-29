@@ -33,6 +33,8 @@ export async function GET() {
     retailerCodesResp,
     retailerWeightsResp,
     pricesResp,
+    listMetadataResp,
+    listPicksResp,
   ] = await Promise.all([
     supabase
       .from("shopping_items")
@@ -70,6 +72,14 @@ export async function GET() {
       .from("ingredient_retailer_weights")
       .select("ingredient_id, retailer, unit_weight_g"),
     supabase.from("ingredient_prices").select("*"),
+    supabase.from("ingredient_list_metadata").select("*"),
+    // Picks for the current week (anchored on the household week_start)
+    // and future weeks drive the shopping list; past picks sit in the
+    // table as history and are loaded on demand per-list.
+    supabase
+      .from("ingredient_list_weekly_picks")
+      .select("*")
+      .gte("week_start", weekStartIso),
   ]);
 
   const firstErr =
@@ -82,7 +92,9 @@ export async function GET() {
     listMembershipsResp.error ??
     retailerCodesResp.error ??
     retailerWeightsResp.error ??
-    pricesResp.error;
+    pricesResp.error ??
+    listMetadataResp.error ??
+    listPicksResp.error;
   if (firstErr) {
     return NextResponse.json({ ok: false, error: firstErr.message }, { status: 500 });
   }
@@ -149,6 +161,8 @@ export async function GET() {
       categoryMeta: categoryMetaResp.data ?? [],
       latestPurchases: latestPurchasesResp.data ?? [],
       prices: pricesResp.data ?? [],
+      listMetadata: listMetadataResp.data ?? [],
+      listPicks: listPicksResp.data ?? [],
     },
   });
 }

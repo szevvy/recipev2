@@ -18,6 +18,8 @@ import { setStapleStateAction } from "@/app/shopping/actions";
 import { StatePicker } from "@/app/shopping/StatePicker";
 import { IngredientPricesDetail } from "@/components/IngredientPricesDetail";
 import { PriceChips } from "@/components/PriceChips";
+import type { ListMode } from "@/lib/types";
+import { setListPickAction } from "./actions";
 import { QuantityPickerModal } from "./QuantityPickerModal";
 
 export type ListMemberView = {
@@ -65,23 +67,40 @@ const UNGROUPED = "__ungrouped__";
 // One collapsible card per user-defined ingredient list (Staples, Dessert,
 // Camping, etc.). Members render grouped by shopping category with a shared
 // state picker — toggling to_buy/have creates the backing shopping_items row.
+//
+// Rotation lists add a leading checkbox per member tied to the plan tab's
+// currently-visible week: unticked members are greyed and don't participate
+// in the shopping list, ticked members show the usual state picker.
 export function ListSection({
   listName,
   members,
   categoryMeta,
   defaultOpen = false,
+  mode = "standing",
+  weekStartIso,
+  pickedIngredientIds,
 }: {
   listName: string;
   members: ListMemberView[];
   categoryMeta: CategoryMetaRow[];
   defaultOpen?: boolean;
+  mode?: ListMode;
+  weekStartIso?: string;
+  pickedIngredientIds?: string[];
 }) {
   const [open, setOpen] = useState(defaultOpen);
+  const pickedSet = new Set(pickedIngredientIds ?? []);
   if (members.length === 0) return null;
 
-  const notReviewed = members.filter((m) => m.state === "not_checked").length;
-  const toBuy = members.filter((m) => m.state === "to_buy").length;
-  const have = members.filter((m) => m.state === "have").length;
+  // For rotation lists only picked members contribute to the "needs
+  // reviewing / to_buy / have" summary counts and the shopping list.
+  const effectiveMembers =
+    mode === "rotation"
+      ? members.filter((m) => pickedSet.has(m.ingredient_id))
+      : members;
+  const notReviewed = effectiveMembers.filter((m) => m.state === "not_checked").length;
+  const toBuy = effectiveMembers.filter((m) => m.state === "to_buy").length;
+  const have = effectiveMembers.filter((m) => m.state === "have").length;
 
   const metaByName = new Map<string, CategoryMetaRow>();
   for (const m of categoryMeta) metaByName.set(m.name, m);
@@ -179,6 +198,10 @@ export function ListSection({
                       key={item.ingredient_id}
                       item={item}
                       chipText={color?.chipText ?? null}
+                      mode={mode}
+                      weekStartIso={weekStartIso}
+                      listName={listName}
+                      picked={pickedSet.has(item.ingredient_id)}
                     />
                   ))}
                 </ul>
@@ -194,9 +217,17 @@ export function ListSection({
 function ListMemberRow({
   item,
   chipText,
+  mode = "standing",
+  weekStartIso,
+  listName,
+  picked = true,
 }: {
   item: ListMemberView;
   chipText: string | null;
+  mode?: ListMode;
+  weekStartIso?: string;
+  listName?: string;
+  picked?: boolean;
 }) {
   const [state, setState] = useState<ShoppingItemState>(item.state);
   const [quantityModalOpen, setQuantityModalOpen] = useState(false);
@@ -207,6 +238,8 @@ function ListMemberRow({
   const qc = useQueryClient();
   // Recipe-linked ingredients are made, not bought — no prices to show.
   const canExpand = !item.linked_recipe_id;
+  const isRotation = mode === "rotation";
+  const inPlay = !isRotation || picked;
 
   useEffect(() => {
     setState(item.state);
@@ -306,6 +339,65 @@ function ListMemberRow({
     });
   }
 
+  function togglePick(nextPicked: boolean) {
+    if (!listName || !weekStartIso) return;
+    setError(null);
+    // Optimistic cache patch: add/remove the pick row for this week.
+    qc.setQueryData<BootstrapData>(BOOTSTRAP_KEY, (old) => {
+      if (!old) return old;
+      const now = new Date().toISOString();
+      if (nextPicked) {
+        const already = old.listPicks.some(
+          (p) =>
+            p.list_name === listName &&
+            p.ingredient_id === item.ingredient_id &&
+            p.week_start === weekStartIso,
+        );
+        if (already) return old;
+        return {
+          ...old,
+          listPicks: [
+            ...old.listPicks,
+            {
+              list_name: listName,
+              ingredient_id: item.ingredient_id,
+              week_start: weekStartIso,
+              created_at: now,
+            },
+          ],
+        };
+      }
+      return {
+        ...old,
+        listPicks: old.listPicks.filter(
+          (p) =>
+            !(
+              p.list_name === listName &&
+              p.ingredient_id === item.ingredient_id &&
+              p.week_start === weekStartIso
+            ),
+        ),
+      };
+    });
+    startTransition(async () => {
+      const result = await setListPickAction(
+        listName,
+        item.ingredient_id,
+        weekStartIso,
+        nextPicked,
+      );
+      if (!result.ok) {
+        setError(result.error);
+        invalidate();
+      } else {
+        // Picked → server ensures a staple shopping_items row exists;
+        // unpicked → it may delete the row. Easiest way to reflect
+        // that in the chip + shopping tabs is a refetch.
+        invalidate();
+      }
+    });
+  }
+
   // Have / bought rows are muted — the user has already made a decision.
   // Later doesn't exist in the list variant.
   const dimmed = state === "have" || state === "bought";
@@ -319,36 +411,50 @@ function ListMemberRow({
     ? formatLastPurchased(item.last_purchased_at)
     : null;
 
+  const rotationNameTone =
+    isRotation && !inPlay
+      ? { color: "var(--muted)", opacity: 0.65 }
+      : nameStyle;
+
   return (
     <li>
       <div
         className={
           "flex items-center gap-2 px-2 py-1.5 rounded-md " +
-          (canExpand ? "cursor-pointer" : "")
+          (canExpand && inPlay ? "cursor-pointer" : "")
         }
         onClick={(e) => {
           // Clicks inside the state picker / quantity modal / any button
           // should not toggle expansion.
           if ((e.target as HTMLElement).closest("button,input,textarea")) return;
-          if (canExpand) setExpanded((x) => !x);
+          if (canExpand && inPlay) setExpanded((x) => !x);
         }}
-        aria-expanded={canExpand ? expanded : undefined}
+        aria-expanded={canExpand && inPlay ? expanded : undefined}
       >
+        {isRotation && (
+          <input
+            type="checkbox"
+            checked={picked}
+            onChange={(e) => togglePick(e.target.checked)}
+            className="h-3.5 w-3.5 accent-[var(--accent)] shrink-0"
+            title={picked ? "Uncheck to drop from this week" : "Check to add to this week"}
+          />
+        )}
         <div className="flex-1 min-w-0 flex items-center gap-2">
           <span
             className={
               "text-sm truncate " + (state === "bought" ? "line-through" : "")
             }
-            style={nameStyle}
+            style={rotationNameTone}
           >
             {item.name}
-            {item.on_list_quantity && (
+            {inPlay && item.on_list_quantity && (
               <span className="ml-1.5 text-[10px] italic text-[var(--muted)]">
                 {item.on_list_quantity} already on list
               </span>
             )}
           </span>
-          {canExpand && (
+          {canExpand && inPlay && (
             <PriceChips
               ingredientId={item.ingredient_id}
               size="sm"
@@ -356,7 +462,7 @@ function ListMemberRow({
             />
           )}
         </div>
-        {lastBought && (
+        {inPlay && lastBought && (
           <span
             className="text-[10px] tabular-nums text-[var(--muted)] shrink-0"
             style={ageStyle}
@@ -366,13 +472,15 @@ function ListMemberRow({
           </span>
         )}
         {error && <span className="text-xs text-red-600">{error}</span>}
-        <StatePicker
-          state={state}
-          onChange={(next) => update(next)}
-          canMake={!!item.linked_recipe_id}
-          variant="list"
-          onNeedMore={() => setQuantityModalOpen(true)}
-        />
+        {inPlay && (
+          <StatePicker
+            state={state}
+            onChange={(next) => update(next)}
+            canMake={!!item.linked_recipe_id}
+            variant="list"
+            onNeedMore={() => setQuantityModalOpen(true)}
+          />
+        )}
         <QuantityPickerModal
           open={quantityModalOpen}
           itemName={item.name}
@@ -384,7 +492,7 @@ function ListMemberRow({
           onClose={() => setQuantityModalOpen(false)}
         />
       </div>
-      {canExpand && expanded && (
+      {canExpand && inPlay && expanded && (
         <div className="px-3 pb-2 pt-1">
           <IngredientPricesDetail ingredientId={item.ingredient_id} />
         </div>

@@ -296,7 +296,9 @@ export function DayCard({
                   className="absolute inset-0 flex items-center justify-center pointer-events-none"
                   aria-hidden
                 >
-                  <span className="block w-[90%] h-[1.5px] bg-red-700 rotate-45" />
+                  {/* Matches the 1px red-300 pill border for visual
+                      consistency with the classic prohibition sign. */}
+                  <span className="block w-[110%] h-px bg-red-300 rotate-45" />
                 </span>
               </span>
             )}
@@ -316,7 +318,7 @@ export function DayCard({
           mealLocal.recipes?.image_url ? (
             <Link
               href={`/recipes/${mealLocal.recipes.id}`}
-              className="group flex-1 -mx-2 -mb-2 min-h-[7rem] max-h-56 rounded-xl overflow-hidden relative bg-cover bg-center transition-transform hover:scale-[1.01]"
+              className="group flex-1 -mb-2 min-h-[7rem] max-h-56 max-w-xl w-full mx-auto rounded-xl overflow-hidden relative bg-cover bg-center transition-transform hover:scale-[1.01]"
               style={{ backgroundImage: `url(${mealLocal.recipes.image_url})` }}
             >
               <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/25 to-transparent" />

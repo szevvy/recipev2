@@ -70,11 +70,22 @@ export function PlanTab({ data }: { data: BootstrapData }) {
     // contributing. Shown as an italic hint next to list members so you
     // don't double-flag something a meal already needs.
     const onListByIngredient = new Map<string, string | null>();
-    const stapleRowByIngredient = new Map<string, ShoppingItemWithIngredient>();
+    // Any unit_key-null row for this ingredient — meal / manual / staple.
+    // setStapleStateAction merges into whichever existing row it finds, so
+    // an ingredient on the shopping list via a recipe will reflect its
+    // actual state here (previously we only looked at source='staple',
+    // which made list cards count recipe-driven items as unreviewed even
+    // though they'd been actioned).
+    const primaryRowByIngredient = new Map<string, ShoppingItemWithIngredient>();
     for (const item of shoppingItems) {
       if (!item.ingredient_id) continue;
-      if (item.source === "staple") {
-        stapleRowByIngredient.set(item.ingredient_id, item);
+      if (item.unit_key != null) continue;
+      const existing = primaryRowByIngredient.get(item.ingredient_id);
+      if (
+        !existing ||
+        (item.source === "staple" && existing.source !== "staple")
+      ) {
+        primaryRowByIngredient.set(item.ingredient_id, item);
       }
       if (
         item.state === "not_checked" ||
@@ -100,7 +111,7 @@ export function PlanTab({ data }: { data: BootstrapData }) {
         ingredient_id: ing.id,
         name: ing.name,
         group_name: ing.group_name,
-        state: stapleRowByIngredient.get(ing.id)?.state ?? "not_checked",
+        state: primaryRowByIngredient.get(ing.id)?.state ?? "not_checked",
         last_purchased_at: lastPurchasedByIngredient.get(ing.id) ?? null,
         linked_recipe_id: ing.linked_recipe_id,
         on_list_quantity: onListByIngredient.get(ing.id) ?? null,

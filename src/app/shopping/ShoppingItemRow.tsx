@@ -515,10 +515,11 @@ function sourceLabel(
   return "from a planned meal";
 }
 
-// True when this row is a perishable whose latest contributing meal
-// is still more than shelf_life_days away — i.e. buying today would
-// wind up wasting it before the meal comes around. Used to mute the
-// row so the eye skips it while scanning what's actually in play.
+// True when this row is a perishable whose EARLIEST contributing meal
+// is still shelf_life_days or more away — i.e. buying today would
+// wind up wasting it before any of the row's meals come around. Mirrors
+// computeBuyHint's "needs delaying" condition (daysFromToday >= shelf),
+// so a row that shows "Buy Mon-Tue" also dims itself.
 function computeIsTooEarly(item: ShoppingItemWithIngredient): boolean {
   const shelf = item.ingredients?.shelf_life_days ?? null;
   if (!shelf || shelf < 1) return false;
@@ -530,7 +531,7 @@ function computeIsTooEarly(item: ShoppingItemWithIngredient): boolean {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   const todayMs = today.getTime();
-  let latestMealMs = -Infinity;
+  let earliestMealMs = Infinity;
   let hasMeal = false;
   for (const s of item.shopping_item_sources) {
     if (s.kind !== "meal") continue;
@@ -539,14 +540,15 @@ function computeIsTooEarly(item: ShoppingItemWithIngredient): boolean {
     const [y, m, d] = dateStr.split("-").map(Number);
     if (!y || !m || !d) continue;
     const ms = new Date(y, m - 1, d).getTime();
-    if (ms > latestMealMs) latestMealMs = ms;
+    if (ms < earliestMealMs) earliestMealMs = ms;
     hasMeal = true;
   }
   if (!hasMeal) return false;
-  const latestDaysAway = Math.round((latestMealMs - todayMs) / 86_400_000);
-  // Buy any time from (latest - shelf) onwards. If today is strictly
-  // before that window, we're too early.
-  return latestDaysAway > shelf;
+  const earliestDaysAway = Math.round((earliestMealMs - todayMs) / 86_400_000);
+  // "Fine to buy today" is daysFromToday < shelf (used by computeBuyHint).
+  // A row is too early iff the earliest meal is >= shelf days out — i.e.
+  // every meal is in the needs-delay bucket.
+  return earliestDaysAway >= shelf;
 }
 
 // Combine the item's shelf_life_days with each contributing meal's date to

@@ -392,8 +392,9 @@ export function DayCard({
                   {mealIngredients.length} ingredient
                   {mealIngredients.length === 1 ? "" : "s"}
                 </span>
-                <span className="hidden lg:inline">
+                <span className="hidden lg:inline-flex items-center gap-0.5">
                   {mealIngredients.length}
+                  <ChefHat size={12} className="text-[var(--muted)]" />
                 </span>
                 <ChevronDown
                   size={12}

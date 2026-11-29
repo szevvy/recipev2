@@ -135,16 +135,16 @@ export function ListSection({
           (open ? "rounded-t-2xl" : "rounded-2xl")
         }
       >
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2 min-w-0">
-            <Sparkles size={16} className="text-[var(--accent)] shrink-0" />
-            <span className="font-serif text-base text-[var(--foreground)] truncate">
-              {listName}
-            </span>
-          </div>
-          {/* min-height keeps the header from shifting when the first
-              count flips on (e.g. ticking the first rotation item). */}
-          <div className="text-xs text-[var(--muted)] truncate mt-0.5 min-h-[1rem]">
+        {/* Fixed height on the inline row means ticking the first
+            rotation pick (summary flips from empty to "1 to review")
+            never shifts anything below. items-center keeps the icon,
+            name, and summary properly aligned vertically. */}
+        <div className="flex items-center gap-3 min-w-0 h-6">
+          <Sparkles size={16} className="text-[var(--accent)] shrink-0" />
+          <span className="font-serif text-base text-[var(--foreground)] truncate shrink-0">
+            {listName}
+          </span>
+          <span className="text-xs text-[var(--muted)] truncate">
             {notReviewed > 0 && (
               <span className="text-red-600 font-medium">{notReviewed} to review</span>
             )}
@@ -152,7 +152,7 @@ export function ListSection({
             {toBuy > 0 && <span className="text-[var(--accent)]">{toBuy} to buy</span>}
             {toBuy > 0 && have > 0 && <span> · </span>}
             {have > 0 && <span className="text-[var(--sage)]">{have} have</span>}
-          </div>
+          </span>
         </div>
         <ChevronDown
           size={16}

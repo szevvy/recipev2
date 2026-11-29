@@ -420,9 +420,11 @@ function ListMemberRow({
 
   return (
     <li>
+      {/* Fixed min-height matches the ticked variant (text + StatePicker
+          pill), so toggling a rotation pick doesn't shift rows below. */}
       <div
         className={
-          "flex items-center gap-2 px-2 py-1.5 rounded-md " +
+          "flex items-center gap-2 px-2 py-1.5 rounded-md min-h-10 " +
           (canExpand && inPlay ? "cursor-pointer" : "")
         }
         onClick={(e) => {

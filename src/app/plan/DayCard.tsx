@@ -300,7 +300,7 @@ export function DayCard({
                 title="Not on the shopping list — toggle in ingredients"
               >
                 <ShoppingCart size={10} />
-                not shopping
+                <span className="lg:hidden">not shopping</span>
               </span>
             )}
             {mealLocal && (
@@ -362,13 +362,16 @@ export function DayCard({
         )}
 
         {mealLocal && (
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
             {mealLocal.recipes ? (
               <Link
                 href={`/recipes/${mealLocal.recipes.id}`}
                 className="text-xs text-[var(--muted)] hover:text-[var(--accent)]"
               >
-                View recipe →
+                {/* Text on narrow layouts, icon-only on the horizontal
+                    grid where there isn't room for the full label. */}
+                <span className="lg:hidden">View recipe →</span>
+                <span className="hidden lg:inline">Recipe →</span>
               </Link>
             ) : (
               <span />
@@ -378,10 +381,20 @@ export function DayCard({
                 type="button"
                 onClick={() => setExpanded((e) => !e)}
                 aria-expanded={expanded}
-                title={expanded ? "Hide ingredients" : "Show ingredients"}
+                title={
+                  expanded
+                    ? "Hide ingredients"
+                    : `Show ${mealIngredients.length} ingredient${mealIngredients.length === 1 ? "" : "s"}`
+                }
                 className="inline-flex items-center gap-1 text-xs text-[var(--muted)] hover:text-[var(--accent)]"
               >
-                {mealIngredients.length} ingredient{mealIngredients.length === 1 ? "" : "s"}
+                <span className="lg:hidden">
+                  {mealIngredients.length} ingredient
+                  {mealIngredients.length === 1 ? "" : "s"}
+                </span>
+                <span className="hidden lg:inline">
+                  {mealIngredients.length}
+                </span>
                 <ChevronDown
                   size={12}
                   className={"transition-transform " + (expanded ? "rotate-180" : "")}

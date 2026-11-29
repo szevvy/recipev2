@@ -319,7 +319,7 @@ export function DayCard({
           mealLocal.recipes?.image_url ? (
             <Link
               href={`/recipes/${mealLocal.recipes.id}`}
-              className="group flex-1 -mb-2 min-h-[7rem] max-h-56 max-w-xl w-full mx-auto rounded-xl overflow-hidden relative bg-cover bg-center transition-transform hover:scale-[1.01]"
+              className="group flex-1 -mb-2 min-h-[7rem] max-h-56 max-w-xl w-full self-start rounded-xl overflow-hidden relative bg-cover bg-center transition-transform hover:scale-[1.01]"
               style={{ backgroundImage: `url(${mealLocal.recipes.image_url})` }}
             >
               <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/25 to-transparent" />

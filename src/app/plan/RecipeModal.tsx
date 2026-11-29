@@ -1,7 +1,15 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Clock, PencilLine, Search, Users, Utensils, X } from "lucide-react";
+import {
+  Clock,
+  PencilLine,
+  Search,
+  Trash2,
+  Users,
+  Utensils,
+  X,
+} from "lucide-react";
 import type { Recipe } from "@/lib/types";
 
 type RecipeOption = Pick<
@@ -15,6 +23,7 @@ export function RecipeModal({
   selectedId,
   onPick,
   onCustom,
+  onRemove,
   onClose,
 }: {
   open: boolean;
@@ -22,6 +31,10 @@ export function RecipeModal({
   selectedId: string | null;
   onPick: (id: string) => void;
   onCustom?: () => void;
+  // When set, renders a "Remove meal" tile at the very start of the
+  // grid so the user can clear the day without needing a separate
+  // trash affordance.
+  onRemove?: () => void;
   onClose: () => void;
 }) {
   const [query, setQuery] = useState("");
@@ -89,6 +102,26 @@ export function RecipeModal({
             </div>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              {onRemove && !q && (
+                <button
+                  key="__remove"
+                  type="button"
+                  onClick={onRemove}
+                  className="group rounded-2xl border border-dashed border-red-200 overflow-hidden text-left transition-all bg-[var(--surface)] hover:border-red-400 hover:shadow-md"
+                >
+                  <div className="h-24 bg-red-50 flex items-center justify-center">
+                    <Trash2 className="text-red-500/70" size={24} />
+                  </div>
+                  <div className="p-3">
+                    <h3 className="font-serif text-base text-red-600 group-hover:text-red-700 line-clamp-1">
+                      Remove meal
+                    </h3>
+                    <div className="text-xs text-[var(--muted)] mt-1">
+                      Clear this day
+                    </div>
+                  </div>
+                </button>
+              )}
               {onCustom && !q && (
                 <button
                   key="__custom"

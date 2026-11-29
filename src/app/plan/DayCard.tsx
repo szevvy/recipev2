@@ -8,7 +8,6 @@ import {
   PencilLine,
   Plus,
   ShoppingCart,
-  X,
 } from "lucide-react";
 import { format, isToday, isPast } from "date-fns";
 import { useQueryClient } from "@tanstack/react-query";
@@ -261,14 +260,6 @@ export function DayCard({
     });
   }
 
-  function openMealAction() {
-    if (isCustom) {
-      setEditingCustom(true);
-    } else {
-      setPicking(true);
-    }
-  }
-
   return (
     <>
       <div
@@ -311,11 +302,11 @@ export function DayCard({
             )}
             {mealLocal && (
               <button
-                onClick={clear}
-                title="Remove meal"
-                className="p-1 rounded-full text-[var(--muted)] hover:text-red-600 hover:bg-red-50 transition-colors"
+                onClick={() => setPicking(true)}
+                title="Edit meal"
+                className="p-1 rounded-full text-[var(--muted)] hover:text-[var(--accent)] hover:bg-[var(--accent-soft)] transition-colors"
               >
-                <X size={14} />
+                <PencilLine size={14} />
               </button>
             )}
           </div>
@@ -323,9 +314,9 @@ export function DayCard({
 
         {mealLocal ? (
           mealLocal.recipes?.image_url ? (
-            <button
-              onClick={openMealAction}
-              className="group flex-1 text-left -mx-2 -mb-2 min-h-[7rem] max-h-56 rounded-xl overflow-hidden relative bg-cover bg-center transition-transform hover:scale-[1.01]"
+            <Link
+              href={`/recipes/${mealLocal.recipes.id}`}
+              className="group flex-1 -mx-2 -mb-2 min-h-[7rem] max-h-56 rounded-xl overflow-hidden relative bg-cover bg-center transition-transform hover:scale-[1.01]"
               style={{ backgroundImage: `url(${mealLocal.recipes.image_url})` }}
             >
               <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/25 to-transparent" />
@@ -334,10 +325,10 @@ export function DayCard({
                   {mealLocal.recipes?.name ?? "(deleted recipe)"}
                 </div>
               </div>
-            </button>
+            </Link>
           ) : isCustom ? (
             <button
-              onClick={openMealAction}
+              onClick={() => setEditingCustom(true)}
               className="group flex-1 text-left -mx-2 -mb-2 px-2 pb-2 rounded-xl hover:bg-[var(--accent-soft)] transition-colors"
             >
               <div className="font-medium text-[var(--foreground)] group-hover:text-[var(--accent)] truncate flex items-center gap-1">
@@ -348,15 +339,19 @@ export function DayCard({
                 custom meal
               </div>
             </button>
-          ) : (
-            <button
-              onClick={openMealAction}
-              className="group flex-1 text-left -mx-2 -mb-2 px-2 pb-2 rounded-xl hover:bg-[var(--accent-soft)] transition-colors"
+          ) : mealLocal.recipes ? (
+            <Link
+              href={`/recipes/${mealLocal.recipes.id}`}
+              className="group flex-1 -mx-2 -mb-2 px-2 pb-2 rounded-xl hover:bg-[var(--accent-soft)] transition-colors"
             >
               <div className="font-medium text-[var(--foreground)] group-hover:text-[var(--accent)] truncate">
-                {mealLocal.recipes?.name ?? "(deleted recipe)"}
+                {mealLocal.recipes.name}
               </div>
-            </button>
+            </Link>
+          ) : (
+            <div className="flex-1 -mx-2 -mb-2 px-2 pb-2 text-[var(--muted)] italic">
+              (deleted recipe)
+            </div>
           )
         ) : (
           <button
@@ -367,33 +362,21 @@ export function DayCard({
           </button>
         )}
 
-        {mealLocal && (
-          <div className="flex items-center justify-between gap-2">
-            {mealLocal.recipes ? (
-              <Link
-                href={`/recipes/${mealLocal.recipes.id}`}
-                className="text-xs text-[var(--muted)] hover:text-[var(--accent)]"
-              >
-                View recipe →
-              </Link>
-            ) : (
-              <span />
-            )}
-            {mealIngredients.length > 0 && (
-              <button
-                type="button"
-                onClick={() => setExpanded((e) => !e)}
-                aria-expanded={expanded}
-                title={expanded ? "Hide ingredients" : "Show ingredients"}
-                className="inline-flex items-center gap-1 text-xs text-[var(--muted)] hover:text-[var(--accent)]"
-              >
-                {mealIngredients.length} ingredient{mealIngredients.length === 1 ? "" : "s"}
-                <ChevronDown
-                  size={12}
-                  className={"transition-transform " + (expanded ? "rotate-180" : "")}
-                />
-              </button>
-            )}
+        {mealLocal && mealIngredients.length > 0 && (
+          <div className="flex items-center justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setExpanded((e) => !e)}
+              aria-expanded={expanded}
+              title={expanded ? "Hide ingredients" : "Show ingredients"}
+              className="inline-flex items-center gap-1 text-xs text-[var(--muted)] hover:text-[var(--accent)]"
+            >
+              {mealIngredients.length} ingredient{mealIngredients.length === 1 ? "" : "s"}
+              <ChevronDown
+                size={12}
+                className={"transition-transform " + (expanded ? "rotate-180" : "")}
+              />
+            </button>
           </div>
         )}
         {expanded && mealIngredients.length > 0 && mealLocal && (
@@ -445,6 +428,14 @@ export function DayCard({
           setPicking(false);
           setEditingCustom(true);
         }}
+        onRemove={
+          mealLocal
+            ? () => {
+                setPicking(false);
+                clear();
+              }
+            : undefined
+        }
         onClose={() => setPicking(false)}
       />
 

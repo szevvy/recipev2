@@ -398,6 +398,92 @@ export async function setMealSkipShoppingAction(
   return { ok: true };
 }
 
+// --- List membership actions (plan tab) -----------------------------------
+
+// Add an ingredient to a list from the plan tab. If an existing
+// ingredient id is passed we just wire up the membership. If only a
+// name is passed we look up case-insensitively first; on a miss we
+// create a bare ingredient (name only, no group) and link it. Lets
+// the user type something like "waffles" on Kid's breakfasts without
+// first jumping to the Ingredients tab — it lands ungrouped and can
+// be sorted into a group later.
+export type AddOrCreateListMemberResult =
+  | { ok: true; ingredient: { id: string; name: string; group_name: string | null }; created: boolean }
+  | { ok: false; error: string };
+
+export async function addOrCreateListMemberAction(
+  listName: string,
+  name: string,
+  existingIngredientId?: string | null,
+): Promise<AddOrCreateListMemberResult> {
+  const listTrimmed = listName.trim();
+  if (!listTrimmed) return { ok: false, error: "List name required" };
+  const nameTrimmed = name.trim();
+  if (!nameTrimmed && !existingIngredientId) {
+    return { ok: false, error: "Name is required" };
+  }
+  if (nameTrimmed.length > 80) {
+    return { ok: false, error: "Name too long" };
+  }
+  const supabase = supabaseAdmin();
+
+  type IngredientRef = { id: string; name: string; group_name: string | null };
+  let ingredient: IngredientRef | null = null;
+  let created = false;
+  if (existingIngredientId) {
+    const { data } = await supabase
+      .from("ingredients")
+      .select("id, name, group_name")
+      .eq("id", existingIngredientId)
+      .maybeSingle();
+    ingredient = (data as IngredientRef | null) ?? null;
+  }
+  if (!ingredient && nameTrimmed) {
+    const { data: existing } = await supabase
+      .from("ingredients")
+      .select("id, name, group_name")
+      .ilike("name", nameTrimmed)
+      .maybeSingle();
+    if (existing) {
+      ingredient = existing as IngredientRef;
+    } else {
+      const { data: inserted, error: insertErr } = await supabase
+        .from("ingredients")
+        .insert({ name: nameTrimmed })
+        .select("id, name, group_name")
+        .single();
+      if (insertErr || !inserted) {
+        if (insertErr?.code === "23505") {
+          // Lost a race to a concurrent create — re-fetch.
+          const { data: afterConflict } = await supabase
+            .from("ingredients")
+            .select("id, name, group_name")
+            .ilike("name", nameTrimmed)
+            .maybeSingle();
+          if (afterConflict) ingredient = afterConflict as IngredientRef;
+        }
+        if (!ingredient) {
+          return { ok: false, error: insertErr?.message ?? "Insert failed" };
+        }
+      } else {
+        ingredient = inserted as IngredientRef;
+        created = true;
+      }
+    }
+  }
+  if (!ingredient) return { ok: false, error: "Could not resolve ingredient" };
+
+  const { error: memErr } = await supabase
+    .from("ingredient_list_memberships")
+    .insert({ ingredient_id: ingredient.id, list_name: listTrimmed });
+  if (memErr && memErr.code !== "23505") {
+    // 23505 = already a member, treat as success.
+    return { ok: false, error: memErr.message };
+  }
+
+  return { ok: true, ingredient, created };
+}
+
 // --- Rotation-list actions -------------------------------------------------
 
 export async function setListModeAction(

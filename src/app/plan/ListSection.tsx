@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
-import { ChevronDown, Sparkles } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { ChevronDown, Plus, Sparkles } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { paletteColor } from "@/lib/category-palette";
 import {
@@ -11,6 +11,7 @@ import {
 } from "@/lib/queries";
 import type {
   CategoryMetaRow,
+  Ingredient,
   ShoppingItemState,
   ShoppingItemWithIngredient,
 } from "@/lib/types";
@@ -19,7 +20,7 @@ import { StatePicker } from "@/app/shopping/StatePicker";
 import { IngredientPricesDetail } from "@/components/IngredientPricesDetail";
 import { PriceChips } from "@/components/PriceChips";
 import type { ListMode } from "@/lib/types";
-import { setListPickAction } from "./actions";
+import { addOrCreateListMemberAction, setListPickAction } from "./actions";
 import { QuantityPickerModal } from "./QuantityPickerModal";
 
 export type ListMemberView = {
@@ -210,9 +211,193 @@ export function ListSection({
               </section>
             );
           })}
+          <AddListMemberInput listName={listName} existingMemberIds={new Set(members.map((m) => m.ingredient_id))} />
         </div>
       )}
     </section>
+  );
+}
+
+// Inline "Add ingredient" input shown at the bottom of each expanded
+// list card. Picks from the library with autocomplete; a typed name
+// that doesn't match anything creates a bare (ungrouped) ingredient
+// and adds it to the list in one step.
+function AddListMemberInput({
+  listName,
+  existingMemberIds,
+}: {
+  listName: string;
+  existingMemberIds: Set<string>;
+}) {
+  const [query, setQuery] = useState("");
+  const [open, setOpen] = useState(false);
+  const [pending, startTransition] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+  const invalidate = useInvalidateBootstrap();
+  const qc = useQueryClient();
+  const wrapRef = useRef<HTMLDivElement>(null);
+
+  const trimmed = query.trim();
+  const trimmedLower = trimmed.toLowerCase();
+  const bootstrap = qc.getQueryData<BootstrapData>(BOOTSTRAP_KEY);
+  const library = bootstrap?.ingredients ?? [];
+  // Rank: startswith first, then substring; drop items already on
+  // this list so we don't offer them as duplicates.
+  const matches = useMemo(() => {
+    if (!trimmedLower) return [] as Ingredient[];
+    const starts: Ingredient[] = [];
+    const contains: Ingredient[] = [];
+    for (const i of library) {
+      if (existingMemberIds.has(i.id)) continue;
+      const n = i.name.toLowerCase();
+      if (n.startsWith(trimmedLower)) starts.push(i);
+      else if (n.includes(trimmedLower)) contains.push(i);
+    }
+    return [...starts, ...contains].slice(0, 6);
+  }, [trimmedLower, library, existingMemberIds]);
+  const exactMatch = library.find(
+    (i) => i.name.toLowerCase() === trimmedLower,
+  );
+
+  useEffect(() => {
+    function onDown(e: MouseEvent) {
+      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", onDown);
+    return () => document.removeEventListener("mousedown", onDown);
+  }, []);
+
+  function patchCacheAddMembership(ingredient: {
+    id: string;
+    name: string;
+    group_name: string | null;
+  }) {
+    qc.setQueryData<BootstrapData>(BOOTSTRAP_KEY, (old) => {
+      if (!old) return old;
+      const existingIng = old.ingredients.find((i) => i.id === ingredient.id);
+      const nowIso = new Date().toISOString();
+      const nextIngredients = existingIng
+        ? old.ingredients.map((i) =>
+            i.id === ingredient.id
+              ? { ...i, lists: Array.from(new Set([...i.lists, listName])).sort() }
+              : i,
+          )
+        : [
+            ...old.ingredients,
+            {
+              id: ingredient.id,
+              name: ingredient.name,
+              group_name: ingredient.group_name,
+              lists: [listName],
+              linked_recipe_id: null,
+              shelf_life_days: null,
+              retailer_codes: { coles: [], woolworths: [], aldi: [] },
+              retailer_weights: { coles: null, woolworths: null, aldi: null },
+              price_display_override: null,
+              auto_fetch_weight: false,
+              staple_state: "not_checked" as const,
+              created_at: nowIso,
+              updated_at: nowIso,
+            },
+          ].sort((a, b) => a.name.localeCompare(b.name));
+      return { ...old, ingredients: nextIngredients };
+    });
+  }
+
+  function submit(opts: { existingIngredientId?: string; name?: string }) {
+    const name = opts.name?.trim() ?? "";
+    if (!opts.existingIngredientId && !name) {
+      setError("Type a name");
+      return;
+    }
+    setError(null);
+    setQuery("");
+    setOpen(false);
+    startTransition(async () => {
+      const result = await addOrCreateListMemberAction(
+        listName,
+        name,
+        opts.existingIngredientId ?? null,
+      );
+      if (!result.ok) {
+        setError(result.error);
+        invalidate();
+        return;
+      }
+      patchCacheAddMembership(result.ingredient);
+    });
+  }
+
+  function onSubmit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (exactMatch) {
+      submit({ existingIngredientId: exactMatch.id });
+    } else if (trimmed) {
+      submit({ name: trimmed });
+    }
+  }
+
+  return (
+    <div ref={wrapRef} className="relative">
+      <form onSubmit={onSubmit} className="flex items-center gap-2">
+        <div className="flex-1 relative">
+          <input
+            value={query}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setOpen(true);
+              setError(null);
+            }}
+            onFocus={() => setOpen(true)}
+            placeholder="Add ingredient…"
+            className="w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/40 focus:border-[var(--accent)]"
+          />
+        </div>
+        <button
+          type="submit"
+          disabled={pending || !trimmed}
+          className="inline-flex items-center gap-1 rounded-full bg-[var(--accent)] text-white text-sm px-3 py-1.5 hover:bg-[var(--accent-hover)] disabled:opacity-50 transition-colors"
+          title={exactMatch ? `Add ${exactMatch.name}` : `Create "${trimmed}" and add`}
+        >
+          <Plus size={14} />
+          Add
+        </button>
+      </form>
+      {open && trimmed && (matches.length > 0 || !exactMatch) && (
+        <div className="absolute left-0 right-16 top-full mt-1 z-20 rounded-lg border border-[var(--border)] bg-[var(--surface)] shadow-lg py-1 max-h-60 overflow-auto">
+          {matches.map((i) => (
+            <button
+              key={i.id}
+              type="button"
+              onClick={() => submit({ existingIngredientId: i.id })}
+              className="w-full text-left px-3 py-1.5 text-sm hover:bg-[var(--accent-soft)] flex items-center justify-between gap-2"
+            >
+              <span className="truncate">{i.name}</span>
+              {i.group_name && (
+                <span className="text-[10px] text-[var(--muted)] shrink-0">
+                  {i.group_name}
+                </span>
+              )}
+            </button>
+          ))}
+          {!exactMatch && (
+            <button
+              type="button"
+              onClick={() => submit({ name: trimmed })}
+              className="w-full text-left px-3 py-1.5 text-sm hover:bg-[var(--accent-soft)] flex items-center gap-2 border-t border-[var(--border)]/60"
+            >
+              <Plus size={12} className="text-[var(--accent)]" />
+              <span>
+                Create <span className="font-medium">{trimmed}</span> (ungrouped)
+              </span>
+            </button>
+          )}
+        </div>
+      )}
+      {error && <p className="text-xs text-red-600 mt-1">{error}</p>}
+    </div>
   );
 }
 

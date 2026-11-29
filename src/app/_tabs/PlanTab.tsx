@@ -9,6 +9,7 @@ import type {
   Ingredient,
   MealPlanWithRecipe,
   Recipe,
+  ShoppingItemState,
   ShoppingItemWithIngredient,
 } from "@/lib/types";
 import { DayCard } from "@/app/plan/DayCard";
@@ -71,20 +72,28 @@ export function PlanTab({ data }: { data: BootstrapData }) {
     // don't double-flag something a meal already needs.
     const onListByIngredient = new Map<string, string | null>();
     // Any unit_key-null row for this ingredient — meal / manual / staple.
-    // setStapleStateAction merges into whichever existing row it finds, so
-    // an ingredient on the shopping list via a recipe will reflect its
-    // actual state here (previously we only looked at source='staple',
-    // which made list cards count recipe-driven items as unreviewed even
-    // though they'd been actioned).
+    // After perishable splitting an ingredient can own several shopping
+    // rows (e.g. chicken-for-Mon vs chicken-for-Fri), so when we pick a
+    // single row to represent the list-card entry we favour the row
+    // whose state is "most actionable". That way if any portion of the
+    // ingredient still needs review or buying, the list card surfaces
+    // that; otherwise it reflects the done/bought state.
+    const statePriority: Record<ShoppingItemState, number> = {
+      not_checked: 0,
+      to_buy: 1,
+      later: 2,
+      need_to_make: 3,
+      bought: 4,
+      have: 5,
+    };
     const primaryRowByIngredient = new Map<string, ShoppingItemWithIngredient>();
     for (const item of shoppingItems) {
       if (!item.ingredient_id) continue;
       if (item.unit_key != null) continue;
       const existing = primaryRowByIngredient.get(item.ingredient_id);
-      if (
-        !existing ||
-        (item.source === "staple" && existing.source !== "staple")
-      ) {
+      if (!existing) {
+        primaryRowByIngredient.set(item.ingredient_id, item);
+      } else if (statePriority[item.state] < statePriority[existing.state]) {
         primaryRowByIngredient.set(item.ingredient_id, item);
       }
       if (

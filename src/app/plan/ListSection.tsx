@@ -101,7 +101,13 @@ export function ListSection({
       : members;
   const notReviewed = effectiveMembers.filter((m) => m.state === "not_checked").length;
   const toBuy = effectiveMembers.filter((m) => m.state === "to_buy").length;
-  const have = effectiveMembers.filter((m) => m.state === "have").length;
+  // Count items the user has ticked-bought in the shopping list as "have"
+  // for the list-card summary so the totals match the visible row count
+  // mid-shop. Without this a ticked row vanishes from every bucket and
+  // the summary stops adding up.
+  const have = effectiveMembers.filter(
+    (m) => m.state === "have" || m.state === "bought",
+  ).length;
 
   const metaByName = new Map<string, CategoryMetaRow>();
   for (const m of categoryMeta) metaByName.set(m.name, m);

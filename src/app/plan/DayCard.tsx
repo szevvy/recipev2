@@ -296,11 +296,17 @@ export function DayCard({
           <div className="flex items-center gap-1">
             {mealLocal?.skip_shopping && (
               <span
-                className="inline-flex items-center gap-1 rounded-full bg-amber-50 border border-amber-200 px-1.5 py-0.5 text-[10px] text-amber-900"
+                className="relative inline-flex items-center justify-center rounded-full bg-red-50 border border-red-300 w-5 h-5"
                 title="Not on the shopping list — toggle in ingredients"
+                aria-label="Not on the shopping list"
               >
-                <ShoppingCart size={10} />
-                not shopping
+                <ShoppingCart size={11} className="text-red-700" />
+                <span
+                  className="absolute inset-0 flex items-center justify-center pointer-events-none"
+                  aria-hidden
+                >
+                  <span className="block w-[90%] h-[1.5px] bg-red-700 rotate-45" />
+                </span>
               </span>
             )}
             {mealLocal && (
@@ -319,7 +325,7 @@ export function DayCard({
           mealLocal.recipes?.image_url ? (
             <button
               onClick={openMealAction}
-              className="group flex-1 text-left -mx-2 -mb-2 min-h-[7rem] rounded-xl overflow-hidden relative bg-cover bg-center transition-transform hover:scale-[1.01]"
+              className="group flex-1 text-left -mx-2 -mb-2 min-h-[7rem] max-h-56 rounded-xl overflow-hidden relative bg-cover bg-center transition-transform hover:scale-[1.01]"
               style={{ backgroundImage: `url(${mealLocal.recipes.image_url})` }}
             >
               <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/25 to-transparent" />

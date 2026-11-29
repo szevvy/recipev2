@@ -153,6 +153,7 @@ export async function setMealAction(
     .is("slot", null)
     .maybeSingle();
 
+  let mealId: string;
   if (existing) {
     // Switching away from a custom meal: clear the custom fields and
     // its own free-text shopping items (library ones go through sync).
@@ -167,17 +168,25 @@ export async function setMealAction(
       })
       .eq("id", existing.id);
     if (error) return { ok: false, error: error.message };
+    mealId = existing.id;
   } else {
-    const { error } = await supabase
+    const { data: inserted, error } = await supabase
       .from("meal_plan")
-      .insert({ date, recipe_id: recipeId, servings: servings ?? null });
-    if (error) return { ok: false, error: error.message };
+      .insert({ date, recipe_id: recipeId, servings: servings ?? null })
+      .select("id")
+      .single();
+    if (error || !inserted) {
+      return { ok: false, error: error?.message ?? "insert failed" };
+    }
+    mealId = inserted.id;
   }
 
+  // Force-add this meal's ingredients to the shopping list even if
+  // they're already in have/bought state — the user just explicitly
+  // added/switched this meal, they want its needs visible.
+  const sync = await syncShoppingList({ forceAddMealIds: [mealId] });
+  if (!sync.ok) return sync;
   if (removeOldIngredients) {
-    // Rebuild sources from the new recipe, then sweep orphans.
-    const sync = await syncShoppingList();
-    if (!sync.ok) return sync;
     const cleanupErr = await cleanupOrphanMealItems(supabase);
     if (cleanupErr) return { ok: false, error: cleanupErr };
   }
@@ -279,7 +288,9 @@ export async function setCustomMealAction(
   }
 
   // Library-backed ingredients enter the shopping list via sync.
-  const sync = await syncShoppingList();
+  // Force-add for this meal so pantry state doesn't suppress a brand-new
+  // custom meal's needs.
+  const sync = await syncShoppingList({ forceAddMealIds: [mealId] });
   if (!sync.ok) return sync;
 
   // Free-text ingredients don't participate in sync; create their own
@@ -375,8 +386,12 @@ export async function setMealSkipShoppingAction(
 
   // Re-run sync so the shopping list reflects the change. When skipping,
   // this meal's items are filtered out and cleanupOrphanMealItems will
-  // sweep orphans whose only source was this meal.
-  const sync = await syncShoppingList();
+  // sweep orphans whose only source was this meal. When un-skipping,
+  // force-add so pantry ('have'/'bought') rows don't suppress this
+  // meal's ingredients — the user explicitly asked for them back.
+  const sync = await syncShoppingList(
+    skip ? undefined : { forceAddMealIds: [mealPlanId] },
+  );
   if (!sync.ok) return sync;
   const cleanupErr = await cleanupOrphanMealItems(supabase);
   if (cleanupErr) return { ok: false, error: cleanupErr };

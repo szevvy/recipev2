@@ -16,13 +16,21 @@ import type { ShoppingItemState } from "./types";
 //  * Meals with shopped_at IS NOT NULL are skipped (already shopped-for).
 //  * Meals with skip_shopping=true are also skipped (user opted out of
 //    shopping for them — eating out / already have everything / etc.).
+//  * Normally: if an ingredient is in have/bought state anywhere, sync
+//    won't create a new to_buy row for it (pantry absorbs the need).
+//  * Exception: forceAddMealIds lets callers (setMealAction, un-skip,
+//    custom-meal save) opt specific meals out of that pantry-skip, so
+//    explicit user "add this meal" actions always surface the needs.
 //  * Each merged (ingredient_id, unit) bucket maps to one shopping_items row,
 //    keyed by (ingredient_id, source='meal', unit_key).
 //  * Orphan rows (unmatched to the new merged list AND no sources) get deleted.
 //  * Each meal row's shopping_item_sources are rebuilt per sync.
 //
 // Performance: fixed small number of parallel/bulk queries regardless of count.
-export async function syncShoppingList(): Promise<{ ok: true } | { ok: false; error: string }> {
+export async function syncShoppingList(
+  opts?: { forceAddMealIds?: readonly string[] },
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const forceIds = new Set(opts?.forceAddMealIds ?? []);
   const supabase = supabaseAdmin();
   const today = new Date().toISOString().slice(0, 10);
 
@@ -131,6 +139,23 @@ export async function syncShoppingList(): Promise<{ ok: true } | { ok: false; er
   const statefulIngredients = new Set(
     (statefulResp.data ?? []).map((r) => r.ingredient_id),
   );
+  // Caller asked us to force-add specific meals (e.g. user just
+  // un-skipped or added a meal). Clear those meals' ingredients from
+  // the pantry-skip set so the normal insert path runs for them even
+  // when an existing have/bought row would otherwise suppress it.
+  if (forceIds.size > 0) {
+    for (const meal of meals) {
+      if (!forceIds.has(meal.id)) continue;
+      if (meal.recipes) {
+        for (const ri of meal.recipes.recipe_ingredients) {
+          statefulIngredients.delete(ri.ingredient_id);
+        }
+      }
+      for (const ci of meal.meal_plan_custom_ingredients ?? []) {
+        if (ci.ingredient_id) statefulIngredients.delete(ci.ingredient_id);
+      }
+    }
+  }
 
   // Partition into inserts vs updates. Also track which existing ids got matched
   // so we can detect orphans at the end.

@@ -192,7 +192,12 @@ export function ShoppingItemRow({
 
   const isBought = state === "bought";
   const isLater = state === "later";
-  const dimmed = isBought || isLater;
+  // Perishables whose latest contributing meal is more than shelf_life
+  // days away: too early to shop. Rendered dimmed so the eye skips
+  // them while scanning the list, but still interactive if the user
+  // really wants to tick them.
+  const isTooEarly = computeIsTooEarly(item);
+  const dimmed = isBought || isLater || isTooEarly;
   const notes = item.notes?.trim() ?? "";
   const buyHint = computeBuyHint(item);
 
@@ -508,6 +513,40 @@ function sourceLabel(
   if (name && day) return `from ${name} (${day})`;
   if (name) return `from ${name}`;
   return "from a planned meal";
+}
+
+// True when this row is a perishable whose latest contributing meal
+// is still more than shelf_life_days away — i.e. buying today would
+// wind up wasting it before the meal comes around. Used to mute the
+// row so the eye skips it while scanning what's actually in play.
+function computeIsTooEarly(item: ShoppingItemWithIngredient): boolean {
+  const shelf = item.ingredients?.shelf_life_days ?? null;
+  if (!shelf || shelf < 1) return false;
+  // Non-meal source (manual, staple, etc.) means "I want it now" —
+  // never too early.
+  for (const s of item.shopping_item_sources) {
+    if (s.kind !== "meal") return false;
+  }
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const todayMs = today.getTime();
+  let latestMealMs = -Infinity;
+  let hasMeal = false;
+  for (const s of item.shopping_item_sources) {
+    if (s.kind !== "meal") continue;
+    const dateStr = s.meal_plan?.date;
+    if (!dateStr) continue;
+    const [y, m, d] = dateStr.split("-").map(Number);
+    if (!y || !m || !d) continue;
+    const ms = new Date(y, m - 1, d).getTime();
+    if (ms > latestMealMs) latestMealMs = ms;
+    hasMeal = true;
+  }
+  if (!hasMeal) return false;
+  const latestDaysAway = Math.round((latestMealMs - todayMs) / 86_400_000);
+  // Buy any time from (latest - shelf) onwards. If today is strictly
+  // before that window, we're too early.
+  return latestDaysAway > shelf;
 }
 
 // Combine the item's shelf_life_days with each contributing meal's date to

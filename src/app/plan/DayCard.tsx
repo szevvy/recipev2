@@ -4,7 +4,6 @@ import Link from "next/link";
 import { useEffect, useState, useTransition } from "react";
 import {
   ChefHat,
-  ChevronDown,
   Pencil,
   PencilLine,
   Plus,
@@ -265,7 +264,7 @@ export function DayCard({
     <>
       <div
         className={
-          "rounded-2xl border p-4 flex flex-col gap-2 transition-colors min-h-[8rem] " +
+          "rounded-2xl border p-4 flex flex-col gap-2 transition-colors min-h-[8rem] w-full max-w-xl " +
           (today
             ? "border-[var(--accent)] bg-[var(--accent-soft)]/40"
             : past
@@ -286,22 +285,43 @@ export function DayCard({
             </span>
           </div>
           <div className="flex items-center gap-1">
-            {mealLocal?.skip_shopping && (
-              <span
-                className="relative inline-flex items-center justify-center rounded-full bg-red-50 border border-red-300 w-5 h-5"
-                title="Not on the shopping list — toggle in ingredients"
-                aria-label="Not on the shopping list"
+            {mealLocal && (
+              <button
+                type="button"
+                onClick={() => setExpanded((e) => !e)}
+                aria-expanded={expanded}
+                aria-label={
+                  mealLocal.skip_shopping
+                    ? "Not shopping for this meal — show ingredients"
+                    : "Shopping for this meal — show ingredients"
+                }
+                title={
+                  mealLocal.skip_shopping
+                    ? "Not shopping — tap to open ingredients"
+                    : "Shopping — tap to open ingredients"
+                }
+                className={
+                  "relative inline-flex items-center justify-center rounded-full w-5 h-5 border transition-colors " +
+                  (mealLocal.skip_shopping
+                    ? "bg-red-50 border-red-300 hover:bg-red-100"
+                    : "bg-emerald-50 border-emerald-300 hover:bg-emerald-100")
+                }
               >
-                <ShoppingCart size={11} className="text-red-700" />
-                <span
-                  className="absolute inset-0 flex items-center justify-center pointer-events-none"
-                  aria-hidden
-                >
-                  {/* Matches the 1px red-300 pill border for visual
-                      consistency with the classic prohibition sign. */}
-                  <span className="block w-[110%] h-px bg-red-300 rotate-45" />
-                </span>
-              </span>
+                <ShoppingCart
+                  size={11}
+                  className={
+                    mealLocal.skip_shopping ? "text-red-700" : "text-emerald-700"
+                  }
+                />
+                {mealLocal.skip_shopping && (
+                  <span
+                    className="absolute inset-0 flex items-center justify-center pointer-events-none"
+                    aria-hidden
+                  >
+                    <span className="block w-[110%] h-px bg-red-300 rotate-45" />
+                  </span>
+                )}
+              </button>
             )}
             {mealLocal && (
               <button
@@ -317,18 +337,16 @@ export function DayCard({
 
         {mealLocal ? (
           mealLocal.recipes?.image_url ? (
-            <Link
-              href={`/recipes/${mealLocal.recipes.id}`}
-              className="group flex-1 -mb-2 min-h-[7rem] max-h-56 max-w-xl w-full self-start rounded-xl overflow-hidden relative bg-cover bg-center transition-transform hover:scale-[1.01]"
-              style={{ backgroundImage: `url(${mealLocal.recipes.image_url})` }}
-            >
-              <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/25 to-transparent" />
-              <div className="relative flex flex-col justify-end h-full p-2">
-                <div className="font-medium text-white drop-shadow-sm truncate">
-                  {mealLocal.recipes?.name ?? "(deleted recipe)"}
-                </div>
+            <>
+              <div className="font-medium text-[var(--foreground)] truncate">
+                {mealLocal.recipes?.name ?? "(deleted recipe)"}
               </div>
-            </Link>
+              <Link
+                href={`/recipes/${mealLocal.recipes.id}`}
+                className="group flex-1 -mx-2 -mb-2 min-h-[7rem] max-h-56 rounded-xl overflow-hidden relative bg-cover bg-center transition-transform hover:scale-[1.01]"
+                style={{ backgroundImage: `url(${mealLocal.recipes.image_url})` }}
+              />
+            </>
           ) : isCustom ? (
             <button
               onClick={() => setEditingCustom(true)}
@@ -365,23 +383,6 @@ export function DayCard({
           </button>
         )}
 
-        {mealLocal && mealIngredients.length > 0 && (
-          <div className="flex items-center justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => setExpanded((e) => !e)}
-              aria-expanded={expanded}
-              title={expanded ? "Hide ingredients" : "Show ingredients"}
-              className="inline-flex items-center gap-1 text-xs text-[var(--muted)] hover:text-[var(--accent)]"
-            >
-              {mealIngredients.length} ingredient{mealIngredients.length === 1 ? "" : "s"}
-              <ChevronDown
-                size={12}
-                className={"transition-transform " + (expanded ? "rotate-180" : "")}
-              />
-            </button>
-          </div>
-        )}
         {expanded && mealIngredients.length > 0 && mealLocal && (
           <div className="border-t border-[var(--border)]/60 pt-2 space-y-1">
             <label className="flex items-center gap-2 text-xs text-[var(--muted)] cursor-pointer select-none">

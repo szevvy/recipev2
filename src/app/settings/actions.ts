@@ -40,11 +40,9 @@ export type RefreshPricesResult =
   | { ok: true; runId: string; requested: number }
   | { ok: false; error: string };
 
-// Fires the Apify run and returns immediately. The dataset comes back
-// asynchronously via /api/apify/webhook, which writes to
-// ingredient_prices. UI should poll bootstrap to see when the row-
-// level fetched_at updates.
-export async function refreshPricesAction(): Promise<RefreshPricesResult> {
+async function buildWebhookUrl(): Promise<
+  { ok: true; url: string } | { ok: false; error: string }
+> {
   const secret = process.env.APIFY_WEBHOOK_SECRET;
   if (!secret) {
     return { ok: false, error: "APIFY_WEBHOOK_SECRET env var not set" };
@@ -55,8 +53,37 @@ export async function refreshPricesAction(): Promise<RefreshPricesResult> {
   if (!host) {
     return { ok: false, error: "Cannot determine host for webhook URL" };
   }
-  const webhookUrl = `${proto}://${host}/api/apify/webhook?token=${encodeURIComponent(secret)}`;
+  return {
+    ok: true,
+    url: `${proto}://${host}/api/apify/webhook?token=${encodeURIComponent(secret)}`,
+  };
+}
+
+// Fires the Apify run and returns immediately. The dataset comes back
+// asynchronously via /api/apify/webhook, which writes to
+// ingredient_prices. UI should poll bootstrap to see when the row-
+// level fetched_at updates.
+export async function refreshPricesAction(): Promise<RefreshPricesResult> {
+  const webhook = await buildWebhookUrl();
+  if (!webhook.ok) return webhook;
   const { kickoffPriceRefresh } = await import("@/lib/price-refresh");
-  const result = await kickoffPriceRefresh(webhookUrl);
-  return result;
+  return kickoffPriceRefresh({ webhookUrl: webhook.url });
+}
+
+// Same shape, but narrows the Apify run (and webhook upsert) to a
+// single ingredient's stock codes. Backs the "Refresh prices" button
+// inside each ingredient row's expanded section.
+export async function refreshPricesForIngredientAction(
+  ingredientId: string,
+): Promise<RefreshPricesResult> {
+  if (!ingredientId) {
+    return { ok: false, error: "Missing ingredient id" };
+  }
+  const webhook = await buildWebhookUrl();
+  if (!webhook.ok) return webhook;
+  const { kickoffPriceRefresh } = await import("@/lib/price-refresh");
+  return kickoffPriceRefresh({
+    webhookUrl: webhook.url,
+    ingredientIds: [ingredientId],
+  });
 }

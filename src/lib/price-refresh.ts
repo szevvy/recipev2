@@ -135,9 +135,17 @@ async function loadCodes(): Promise<
 // /api/apify/webhook endpoint for when it finishes. Returns the run ID
 // immediately (no waiting), so this function stays well under any
 // Vercel timeout.
-export async function kickoffPriceRefresh(
-  webhookUrl: string,
-): Promise<KickoffResult> {
+//
+// Pass `ingredientIds` to narrow the run to a specific subset of
+// ingredients (e.g. a single row's "refresh this item" button). When
+// supplied, we also forward the IDs to the webhook via a query param
+// so processApifyDataset only upserts for those ingredients — without
+// the filter a small dataset would mark every absent code out-of-stock.
+export async function kickoffPriceRefresh(opts: {
+  webhookUrl: string;
+  ingredientIds?: string[];
+}): Promise<KickoffResult> {
+  const { webhookUrl, ingredientIds } = opts;
   const token = process.env.APIFY_TOKEN;
   if (!token) return { ok: false, error: "APIFY_TOKEN env var not set" };
 
@@ -147,13 +155,24 @@ export async function kickoffPriceRefresh(
 
   const codesResult = await loadCodes();
   if (!codesResult.ok) return codesResult;
-  if (codesResult.codes.length === 0) {
-    return { ok: false, error: "No retailer stock codes saved yet" };
+  const filterIds = ingredientIds && ingredientIds.length > 0
+    ? new Set(ingredientIds)
+    : null;
+  const codes = filterIds
+    ? codesResult.codes.filter((c) => filterIds.has(c.ingredient_id))
+    : codesResult.codes;
+  if (codes.length === 0) {
+    return {
+      ok: false,
+      error: filterIds
+        ? "No retailer stock codes for this ingredient"
+        : "No retailer stock codes saved yet",
+    };
   }
 
   const retailerSet = new Set<Retailer>();
   const productIds: string[] = [];
-  for (const row of codesResult.codes) {
+  for (const row of codes) {
     retailerSet.add(row.retailer);
     productIds.push(`${row.retailer}:${row.stock_code}`);
   }
@@ -167,6 +186,15 @@ export async function kickoffPriceRefresh(
     includeDetails: false,
   };
 
+  // Forward the ingredient-id filter to our webhook endpoint so
+  // processApifyDataset only writes rows for this subset. The callers'
+  // webhookUrl always already carries `?token=…`, so use `&`.
+  const effectiveWebhookUrl = filterIds
+    ? `${webhookUrl}&ingredientIds=${encodeURIComponent(
+        Array.from(filterIds).join(","),
+      )}`
+    : webhookUrl;
+
   // Apify wants ad-hoc webhooks as a base64-encoded JSON array passed
   // as the `webhooks` query parameter on the run endpoint. Fire on
   // SUCCEEDED and FAILED so we can log failures too.
@@ -178,7 +206,7 @@ export async function kickoffPriceRefresh(
   const webhookConfig = [
     {
       eventTypes: ["ACTOR.RUN.SUCCEEDED", "ACTOR.RUN.FAILED"],
-      requestUrl: webhookUrl,
+      requestUrl: effectiveWebhookUrl,
       payloadTemplate:
         '{"eventType":"{{eventType}}","resource":{{resource}}}',
     },
@@ -210,7 +238,7 @@ export async function kickoffPriceRefresh(
     if (!runId) {
       return { ok: false, error: "Apify response missing run id" };
     }
-    return { ok: true, runId, requested: codesResult.codes.length };
+    return { ok: true, runId, requested: codes.length };
   } catch (e) {
     return {
       ok: false,
@@ -221,8 +249,14 @@ export async function kickoffPriceRefresh(
 
 // Fetch a finished run's dataset items, parse them, and upsert into
 // ingredient_prices. Called from the Apify webhook handler.
+//
+// When `ingredientIds` is set, scopes the upsert to those ingredients
+// only — important for single-item refreshes, where the dataset only
+// contains a few codes and we don't want every absent code marked
+// out-of-stock.
 export async function processApifyDataset(
   datasetId: string,
+  opts?: { ingredientIds?: string[] },
 ): Promise<ProcessResult> {
   const started = Date.now();
   const token = process.env.APIFY_TOKEN;
@@ -231,8 +265,15 @@ export async function processApifyDataset(
   const codesResult = await loadCodes();
   if (!codesResult.ok) return codesResult;
 
+  const filterIds = opts?.ingredientIds && opts.ingredientIds.length > 0
+    ? new Set(opts.ingredientIds)
+    : null;
+  const scopedCodes = filterIds
+    ? codesResult.codes.filter((c) => filterIds.has(c.ingredient_id))
+    : codesResult.codes;
+
   const ingredientLookup = new Map<string, CodeRef>();
-  for (const row of codesResult.codes) {
+  for (const row of scopedCodes) {
     ingredientLookup.set(`${row.retailer}:${row.stock_code}`, row);
   }
 
@@ -354,7 +395,7 @@ export async function processApifyDataset(
   return {
     ok: true,
     totals: {
-      requested: codesResult.codes.length,
+      requested: scopedCodes.length,
       products,
       notes,
       updated,

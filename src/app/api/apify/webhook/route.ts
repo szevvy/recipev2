@@ -30,13 +30,21 @@ export async function POST(request: Request) {
       { status: 500 },
     );
   }
-  const token = new URL(request.url).searchParams.get("token");
+  const requestUrl = new URL(request.url);
+  const token = requestUrl.searchParams.get("token");
   if (token !== expected) {
     return NextResponse.json(
       { ok: false, error: "Unauthorized" },
       { status: 401 },
     );
   }
+  // Optional filter — set by kickoffPriceRefresh for single-ingredient
+  // runs so only those rows get upserted (otherwise every absent code
+  // would be marked out-of-stock).
+  const rawIngredientIds = requestUrl.searchParams.get("ingredientIds");
+  const ingredientIds = rawIngredientIds
+    ? rawIngredientIds.split(",").map((s) => s.trim()).filter(Boolean)
+    : undefined;
 
   let payload: WebhookPayload;
   try {
@@ -73,7 +81,7 @@ export async function POST(request: Request) {
     );
   }
 
-  const result = await processApifyDataset(datasetId);
+  const result = await processApifyDataset(datasetId, { ingredientIds });
   if (!result.ok) {
     console.error(`[apify webhook] processing failed: ${result.error}`);
     return NextResponse.json(result, { status: 500 });

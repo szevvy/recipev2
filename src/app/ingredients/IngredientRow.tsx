@@ -9,6 +9,7 @@ import { LinkedRecipePicker } from "@/components/LinkedRecipePicker";
 import { GroupCombobox } from "@/components/GroupCombobox";
 import { PriceChips } from "@/components/PriceChips";
 import { IngredientPricesDetail } from "@/components/IngredientPricesDetail";
+import { RefreshIngredientPricesButton } from "./RefreshIngredientPricesButton";
 import {
   BOOTSTRAP_KEY,
   useInvalidateBootstrap,
@@ -416,8 +417,9 @@ export function IngredientRow({
         </button>
       </div>
       {expanded && (
-        <div className="px-3 pb-3 pt-1 border-t border-[var(--border)]/60">
+        <div className="px-3 pb-3 pt-1 border-t border-[var(--border)]/60 space-y-2">
           <IngredientPricesDetail ingredientId={ingredient.id} />
+          <RefreshIngredientPricesButton ingredientId={ingredient.id} />
         </div>
       )}
     </li>

@@ -33,7 +33,7 @@ async function handle(request: Request): Promise<NextResponse> {
   if (!webhook.ok) {
     return NextResponse.json(webhook, { status: 500 });
   }
-  const result = await kickoffPriceRefresh(webhook.url);
+  const result = await kickoffPriceRefresh({ webhookUrl: webhook.url });
   if (!result.ok) {
     return NextResponse.json(result, { status: 500 });
   }

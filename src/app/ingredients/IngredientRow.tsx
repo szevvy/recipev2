@@ -200,6 +200,11 @@ export function IngredientRow({
 
   if (deletedLocal) return null;
 
+  const hasAnyCode =
+    ingredient.retailer_codes.coles.length > 0 ||
+    ingredient.retailer_codes.woolworths.length > 0 ||
+    ingredient.retailer_codes.aldi.length > 0;
+
   if (editing) {
     return (
       <li className="rounded-xl bg-[var(--accent-soft)]/60 p-3 ring-1 ring-[var(--accent)]/30">
@@ -315,8 +320,13 @@ export function IngredientRow({
               Auto-fetch unit weight from Woolworths on each refresh
             </span>
           </label>
-          <div className="flex gap-2 justify-end items-center">
-            {error && <p className="text-xs text-red-600 mr-auto">{error}</p>}
+          <div className="flex gap-2 justify-end items-center flex-wrap">
+            {hasAnyCode && (
+              <div className="mr-auto">
+                <RefreshIngredientPricesButton ingredientId={ingredient.id} />
+              </div>
+            )}
+            {error && <p className="text-xs text-red-600">{error}</p>}
             <button
               type="button"
               onClick={cancelEdit}
@@ -336,11 +346,6 @@ export function IngredientRow({
       </li>
     );
   }
-
-  const hasAnyCode =
-    ingredient.retailer_codes.coles.length > 0 ||
-    ingredient.retailer_codes.woolworths.length > 0 ||
-    ingredient.retailer_codes.aldi.length > 0;
 
   const expandedBgStyle =
     expanded && accent
@@ -417,9 +422,8 @@ export function IngredientRow({
         </button>
       </div>
       {expanded && (
-        <div className="px-3 pb-3 pt-1 border-t border-[var(--border)]/60 space-y-2">
+        <div className="px-3 pb-3 pt-1 border-t border-[var(--border)]/60">
           <IngredientPricesDetail ingredientId={ingredient.id} />
-          <RefreshIngredientPricesButton ingredientId={ingredient.id} />
         </div>
       )}
     </li>

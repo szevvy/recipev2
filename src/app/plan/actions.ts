@@ -654,3 +654,31 @@ export async function updateServingsAction(
   if (error) return { ok: false, error: error.message };
   return { ok: true };
 }
+
+// Upsert the freeform notes for a given plan week. Empty string is a
+// valid value — we don't delete the row on empty, so the row stands
+// as a witness that the week has been visited and (then) cleared.
+export async function setPlanWeekNotesAction(
+  weekStart: string,
+  notes: string,
+): Promise<ActionResult> {
+  if (!isValidISODate(weekStart)) {
+    return { ok: false, error: "Invalid week_start" };
+  }
+  // Hard cap so a runaway paste doesn't blow up the row.
+  if (notes.length > 20_000) {
+    return { ok: false, error: "Notes too long (20k char limit)" };
+  }
+  const { error } = await supabaseAdmin()
+    .from("plan_week_notes")
+    .upsert(
+      {
+        week_start: weekStart,
+        notes,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "week_start" },
+    );
+  if (error) return { ok: false, error: error.message };
+  return { ok: true };
+}

@@ -15,6 +15,7 @@ import type {
 import { DayCard } from "@/app/plan/DayCard";
 import { buildMealIngredients } from "@/app/plan/mealIngredients";
 import { ListSection, type ListMemberView } from "@/app/plan/ListSection";
+import { PlanWeekNotes } from "@/app/plan/PlanWeekNotes";
 
 type RecipeOption = Pick<
   Recipe,
@@ -227,6 +228,14 @@ export function PlanTab({ data }: { data: BootstrapData }) {
           />
         );
       })}
+
+      <PlanWeekNotes
+        key={weekStartIso}
+        weekStartIso={weekStartIso}
+        seededNotes={
+          weekStartIso === data.weekStart ? data.weekNotes : undefined
+        }
+      />
     </div>
   );
 }

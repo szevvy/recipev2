@@ -79,6 +79,14 @@ export type IngredientListWeeklyPick = {
   created_at: string;
 };
 
+// Freeform notes for a specific plan week (Plan tab's "Notes" panel).
+// One row per week_start; absent rows are treated as empty string.
+export type PlanWeekNote = {
+  week_start: string;
+  notes: string;
+  updated_at: string;
+};
+
 export type Recipe = {
   id: string;
   name: string;

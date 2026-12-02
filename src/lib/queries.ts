@@ -32,6 +32,9 @@ export type BootstrapData = {
   // Past weeks sit in the DB as history but aren't preloaded — the list
   // card fetches them on demand when the user navigates back.
   listPicks: IngredientListWeeklyPick[];
+  // Notes for the current household week only (seed for usePlanWeekNotes).
+  // Other weeks lazy-load on navigation.
+  weekNotes: string;
 };
 
 async function fetchBootstrap(): Promise<BootstrapData> {
@@ -79,6 +82,31 @@ export function usePlanWeek(
   return useQuery({
     queryKey: planKey(weekStartIso),
     queryFn: () => fetchPlanWeek(weekStartIso),
+    initialData,
+  });
+}
+
+export const planNotesKey = (weekStartIso: string) =>
+  ["plan-notes", weekStartIso] as const;
+
+async function fetchPlanWeekNotes(weekStartIso: string): Promise<string> {
+  const res = await fetch(`/api/plan/notes?week=${weekStartIso}`, {
+    cache: "no-store",
+  });
+  const json = (await res.json()) as
+    | { ok: true; notes: string }
+    | { ok: false; error: string };
+  if (!json.ok) throw new Error(json.error);
+  return json.notes;
+}
+
+export function usePlanWeekNotes(
+  weekStartIso: string,
+  initialData?: string,
+) {
+  return useQuery({
+    queryKey: planNotesKey(weekStartIso),
+    queryFn: () => fetchPlanWeekNotes(weekStartIso),
     initialData,
   });
 }

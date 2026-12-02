@@ -35,6 +35,7 @@ export async function GET() {
     pricesResp,
     listMetadataResp,
     listPicksResp,
+    weekNotesResp,
   ] = await Promise.all([
     supabase
       .from("shopping_items")
@@ -80,6 +81,13 @@ export async function GET() {
       .from("ingredient_list_weekly_picks")
       .select("*")
       .gte("week_start", weekStartIso),
+    // Seed current week's notes; other weeks load lazily via
+    // /api/plan/notes when navigated to.
+    supabase
+      .from("plan_week_notes")
+      .select("notes")
+      .eq("week_start", weekStartIso)
+      .maybeSingle(),
   ]);
 
   const firstErr =
@@ -94,7 +102,8 @@ export async function GET() {
     retailerWeightsResp.error ??
     pricesResp.error ??
     listMetadataResp.error ??
-    listPicksResp.error;
+    listPicksResp.error ??
+    weekNotesResp.error;
   if (firstErr) {
     return NextResponse.json({ ok: false, error: firstErr.message }, { status: 500 });
   }
@@ -163,6 +172,8 @@ export async function GET() {
       prices: pricesResp.data ?? [],
       listMetadata: listMetadataResp.data ?? [],
       listPicks: listPicksResp.data ?? [],
+      weekNotes:
+        (weekNotesResp.data as { notes: string } | null)?.notes ?? "",
     },
   });
 }

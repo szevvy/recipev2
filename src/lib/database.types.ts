@@ -10,6 +10,7 @@ import type {
   ListMode,
   MealPlanCustomIngredient,
   MealPlanEntry,
+  PlanWeekNote,
   PurchaseHistoryRow,
   Recipe,
   RecipeIngredient,
@@ -107,6 +108,19 @@ export type Database = {
           week_start: string;
         };
         Update: Record<string, never>;
+        Relationships: [];
+      };
+      plan_week_notes: {
+        Row: PlanWeekNote;
+        Insert: {
+          week_start: string;
+          notes?: string;
+          updated_at?: string;
+        };
+        Update: {
+          notes?: string;
+          updated_at?: string;
+        };
         Relationships: [];
       };
       ingredient_retailer_codes: {

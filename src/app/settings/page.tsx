@@ -27,10 +27,15 @@ export default async function SettingsPage() {
   ] = await Promise.all([
     supabase.from("ingredients").select("group_name"),
     supabase.from("category_meta").select("*"),
+    // "Last refreshed" = oldest fetched_at across all rows, not newest.
+    // A bulk refresh writes the same timestamp to every row, so the min
+    // tracks the bulk. Single-item refreshes only move one row forward,
+    // so the min stays put — the label doesn't jump when the user hits
+    // "Refresh prices" on a single ingredient in the edit form.
     supabase
       .from("ingredient_prices")
       .select("fetched_at")
-      .order("fetched_at", { ascending: false })
+      .order("fetched_at", { ascending: true })
       .limit(1)
       .maybeSingle(),
     supabase.from("ingredient_list_memberships").select("list_name"),

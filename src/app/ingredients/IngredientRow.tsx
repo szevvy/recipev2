@@ -21,6 +21,7 @@ import {
   removeIngredientFromListAction,
   updateIngredientAction,
 } from "./actions";
+import { refreshPricesForIngredientAction } from "@/app/settings/actions";
 
 type RecipeOption = Pick<
   Recipe,
@@ -98,6 +99,17 @@ export function IngredientRow({
       woolworths: parseCodes(String(fd.get("retailer_woolworths") ?? "")),
       aldi: parseCodes(String(fd.get("retailer_aldi") ?? "")),
     };
+    // Detect code additions so we can auto-fire a single-item price
+    // refresh after save — gives the user fresh chips without a
+    // separate click. Only checks for added codes; removals don't
+    // need a fetch.
+    const prevRetailerCodes = ingredient.retailer_codes;
+    const anyCodeAdded =
+      nextRetailerCodes.coles.some((c) => !prevRetailerCodes.coles.includes(c)) ||
+      nextRetailerCodes.woolworths.some(
+        (c) => !prevRetailerCodes.woolworths.includes(c),
+      ) ||
+      nextRetailerCodes.aldi.some((c) => !prevRetailerCodes.aldi.includes(c));
     const nextAutoFetchWeight = fd.get("auto_fetch_weight") === "on";
     const rawDisplay = String(fd.get("price_display_override") ?? "").trim();
     const nextPriceDisplayOverride: PriceDisplay | null =
@@ -138,6 +150,21 @@ export function IngredientRow({
         else invalidate();
         setEditing(true);
         setError(result.error);
+        return;
+      }
+      // Added codes? Kick off a background single-item refresh. Fire-
+      // and-forget: if the user wants to see progress they can reopen
+      // Edit and use the Refresh button. Schedule a handful of
+      // bootstrap refetches so the price chips light up without a
+      // window-focus bounce.
+      if (anyCodeAdded) {
+        refreshPricesForIngredientAction(ingredient.id).catch(() => {});
+        const delays = [10_000, 25_000, 45_000, 75_000, 110_000];
+        for (const delay of delays) {
+          setTimeout(() => {
+            qc.refetchQueries({ queryKey: BOOTSTRAP_KEY }).catch(() => {});
+          }, delay);
+        }
       }
     });
   }

@@ -40,12 +40,18 @@ export function RefreshPricesButton({
 
   useEffect(() => clearTimers, []);
 
+  // Oldest fetched_at across all price rows. A bulk refresh writes
+  // the same timestamp to every row, so this equals the bulk time.
+  // Single-item refreshes only move one row forward, so this stays
+  // put until the next bulk — which is exactly how we want "last
+  // refreshed" to behave and also how we detect the bulk webhook
+  // landing (the oldest moves forward only once every row is updated).
   function latestFetchedAt(): string | null {
     const bootstrap = qc.getQueryData<BootstrapData>(BOOTSTRAP_KEY);
     const rows = bootstrap?.prices ?? [];
     let best: string | null = null;
     for (const r of rows) {
-      if (!best || r.fetched_at > best) best = r.fetched_at;
+      if (!best || r.fetched_at < best) best = r.fetched_at;
     }
     return best;
   }
